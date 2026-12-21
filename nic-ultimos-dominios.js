@@ -16,9 +16,9 @@
 //   @jorgeepunan
 
 const { get } = require('./lib/http')
-const { normalizarDominio, normalizarRango, urlUltimos, urlWhois, parseCsv, esCsvValido } = require('./lib/nic')
+const { normalizarDominio, normalizarRango, urlUltimos, urlWhois, parseCsv, buscarDominios, esCsvValido } = require('./lib/nic')
 const { parseWhois } = require('./lib/whois')
-const { formatearListado, formatearInfo, formatearAyuda, mensajeError } = require('./lib/slack')
+const { formatearListado, formatearBusqueda, formatearInfo, formatearAyuda, mensajeError } = require('./lib/slack')
 
 const ERROR_NIC = 'No pude consultar NIC Chile. Intenta de nuevo en un momento.'
 
@@ -42,6 +42,42 @@ module.exports = function (robot) {
     if (payload && payload.attachments) return msg.send(payload)
     return msg.send(payload && payload.text ? payload.text : String(payload))
   }
+
+  robot.respond(/nic\s+buscar(?:\s+(.+))?$/i, async function (msg) {
+    const partes = (msg.match[1] || '').trim().split(/\s+/).filter(Boolean)
+
+    if (partes.length === 0) {
+      return responder(msg, mensajeError('Indica qué dominio quieres buscar. Ejemplo: `nic buscar banco 1d`.'))
+    }
+
+    let rango = '1h'
+    const posibleRango = partes.length > 1 ? normalizarRango(partes[partes.length - 1]) : null
+
+    if (posibleRango) {
+      rango = posibleRango
+      partes.pop()
+    }
+
+    const termino = partes.join(' ')
+
+    if (!termino) {
+      return responder(msg, mensajeError('Indica un texto para buscar.'))
+    }
+
+    try {
+      const body = await obtener(urlUltimos(rango))
+
+      if (!esCsvValido(body)) {
+        return responder(msg, mensajeError('NIC no devolvió el listado esperado (¿cambió el formato?).'))
+      }
+
+      const dominios = buscarDominios(parseCsv(body), termino)
+      return responder(msg, formatearBusqueda(dominios, termino, rango))
+    } catch (err) {
+      robot.logger && robot.logger.error(`[nic] buscar: ${err.message}`)
+      return responder(msg, mensajeError(ERROR_NIC))
+    }
+  })
 
   robot.respond(/nic\s+(?:listado|lista|list|dominios)(?:\s+(\S+))?$/i, async function (msg) {
     const rango = normalizarRango(msg.match[1])

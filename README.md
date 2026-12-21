@@ -21,6 +21,7 @@ Agregar en `external-scripts.json`:
 
 ```
 nic listado [1h|1d|1w|1m]    dominios inscritos en el periodo (default: 1h)
+nic buscar <texto> [rango]   busca dominios recién inscritos
 nic info <dominio>           estado del dominio y datos del whois
 nic ayuda                    ayuda
 ```
@@ -56,6 +57,13 @@ hubot> hubot nic info dominioquenoexiste123.cl
 [ Inscribir en NIC ] [ Ver whois ]
 ```
 
+```
+hubot> hubot nic buscar banco 1d
+NIC Chile · búsqueda: banco
+2 coincidencias · mostrando 2
+• bancochile.cl
+• bancodigital.cl
+```
 ### Configuración
 
 | Variable | Default | Descripción |

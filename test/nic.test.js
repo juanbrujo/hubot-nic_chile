@@ -11,11 +11,12 @@ const {
   urlUltimos,
   urlWhois,
   parseCsv,
+  buscarDominios,
   esCsvValido,
   formatearFecha
 } = require('../lib/nic')
 const { parseWhois } = require('../lib/whois')
-const { formatearListado, formatearInfo, formatearAyuda, MAX_DOMINIOS } = require('../lib/slack')
+const { formatearListado, formatearBusqueda, formatearInfo, formatearAyuda, MAX_DOMINIOS } = require('../lib/slack')
 
 const fixture = nombre => fs.readFileSync(path.join(__dirname, 'fixtures', nombre), 'utf8')
 
@@ -104,6 +105,30 @@ test.describe('parseCsv', () => {
   test.it('no explota con input inválido', () => {
     assert.deepEqual(parseCsv(null), [])
     assert.deepEqual(parseCsv(''), [])
+  })
+})
+
+test.describe('buscarDominios', () => {
+  const dominios = [
+    { dominio: 'bancochile.cl', fecha: '2026-10-26 18:00:00' },
+    { dominio: 'BancoDigital.cl', fecha: '2026-10-26 18:01:00' },
+    { dominio: 'tienda.cl', fecha: '2026-10-26 18:02:00' }
+  ]
+
+  test.it('busca coincidencias parciales sin distinguir mayúsculas', () => {
+    assert.deepEqual(
+      buscarDominios(dominios, 'BANCO').map(d => d.dominio),
+      ['bancochile.cl', 'BancoDigital.cl']
+    )
+  })
+
+  test.it('devuelve una lista vacía si no hay coincidencias', () => {
+    assert.deepEqual(buscarDominios(dominios, 'inexistente'), [])
+  })
+
+  test.it('ignora términos vacíos e input inválido', () => {
+    assert.deepEqual(buscarDominios(dominios, ''), [])
+    assert.deepEqual(buscarDominios(null, 'banco'), [])
   })
 })
 
@@ -199,6 +224,42 @@ test.describe('formatearListado', () => {
     const msg = formatearListado([], '1d')
     assert.match(msg.text, /Sin dominios inscritos en las últimas 24 horas/)
     assert.equal(msg.attachments, undefined)
+  })
+})
+
+test.describe('formatearBusqueda', () => {
+  const dominios = [
+    { dominio: 'bancochile.cl', fecha: '' },
+    { dominio: 'bancodigital.cl', fecha: '' }
+  ]
+
+  test.it('muestra las coincidencias y el término buscado', () => {
+    const msg = formatearBusqueda(dominios, 'banco', '1d')
+
+    assert.match(msg.text, /2 coincidencias/)
+    assert.match(msg.text, /bancochile\.cl/)
+    assert.match(msg.text, /bancodigital\.cl/)
+    assert.ok(Array.isArray(msg.attachments))
+  })
+
+  test.it('informa cuando no hay coincidencias', () => {
+    const msg = formatearBusqueda([], 'inexistente', '1h')
+
+    assert.match(msg.text, /No encontré dominios/)
+    assert.equal(msg.attachments, undefined)
+  })
+
+  test.it('limita los resultados al máximo configurado', () => {
+    const lista = Array.from({ length: 20 }, (_, i) => ({
+      dominio: `banco${i}.cl`,
+      fecha: ''
+    }))
+
+    const msg = formatearBusqueda(lista, 'banco', '1h')
+    const seccion = msg.attachments[0].blocks.find(b => b.type === 'section')
+
+    assert.equal(seccion.text.text.split('\n').length, MAX_DOMINIOS)
+    assert.match(JSON.stringify(msg.attachments), /y 5 más/)
   })
 })
 
